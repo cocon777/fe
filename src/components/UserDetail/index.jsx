@@ -6,14 +6,12 @@ import {
   Button,
   Divider,
   CircularProgress,
-  Box,
 } from "@mui/material";
 import { useParams, useNavigate } from "react-router-dom";
 
 import "./styles.css";
 import AppContext from "../../AppContext";
 import fetchModel from "../../lib/fetchModelData";
-import models from "../../modelData/models";
 
 function UserDetail() {
   const { userId } = useParams();
@@ -25,17 +23,14 @@ function UserDetail() {
 
   useEffect(() => {
     setLoading(true);
-    fetchModel(`/user/${userId}`)
+    fetchModel(`/api/user/${userId}`)
       .then((data) => {
         setUser(data);
         setTopBarText(`${data.first_name} ${data.last_name}`);
         setLoading(false);
       })
-      .catch(() => {
-        // Fallback to local model data
-        const data = models.userModel(userId);
-        setUser(data);
-        if (data) setTopBarText(`${data.first_name} ${data.last_name}`);
+      .catch((err) => {
+        console.error("Failed to fetch user:", err);
         setLoading(false);
       });
   }, [userId, setTopBarText]);

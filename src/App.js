@@ -14,10 +14,13 @@ import TopBar from "./components/TopBar";
 import UserDetail from "./components/UserDetail";
 import UserList from "./components/UserList";
 import UserPhotos from "./components/UserPhotos";
+import UserComments from "./components/UserComments"; // ← extra
+import LoginRegister from "./components/LoginRegister"; // ← FINAL
 
 const App = () => {
   const [topBarText, setTopBarText] = useState("");
   const [advancedFeatures, setAdvancedFeatures] = useState(false);
+  const [loggedInUser, setLoggedInUser] = useState(null); // ← FINAL
 
   return (
     <AppContext.Provider
@@ -26,6 +29,8 @@ const App = () => {
         setTopBarText,
         advancedFeatures,
         setAdvancedFeatures,
+        loggedInUser,
+        setLoggedInUser, // ← FINAL
       }}
     >
       <Router>
@@ -35,22 +40,51 @@ const App = () => {
               <TopBar />
             </Grid>
             <div className="main-topbar-buffer" />
-            <Grid item sm={3}>
-              <Paper className="main-grid-item">
-                <UserList />
-              </Paper>
-            </Grid>
-            <Grid item sm={9}>
+
+            {/* Sidebar chỉ hiện khi đã login */}
+            {loggedInUser && (
+              <Grid item sm={3}>
+                <Paper className="main-grid-item">
+                  <UserList />
+                </Paper>
+              </Grid>
+            )}
+
+            <Grid item sm={loggedInUser ? 9 : 12}>
               <Paper className="main-grid-item">
                 <Routes>
-                  <Route path="/" element={<Navigate to="/users" replace />} />
-                  <Route path="/users" element={<UserList />} />
-                  <Route path="/users/:userId" element={<UserDetail />} />
-                  <Route path="/photos/:userId" element={<UserPhotos />} />
-                  <Route
-                    path="/photos/:userId/:photoIndex"
-                    element={<UserPhotos />}
-                  />
+                  {/* Nếu chưa login → mọi route --> LoginRegister */}
+                  {!loggedInUser ? (
+                    <>
+                      <Route path="/login" element={<LoginRegister />} />
+                      <Route
+                        path="*"
+                        element={<Navigate to="/login" replace />}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <Route
+                        path="/"
+                        element={<Navigate to="/users" replace />}
+                      />
+                      <Route path="/users" element={<UserList />} />
+                      <Route path="/users/:userId" element={<UserDetail />} />
+                      <Route path="/photos/:userId" element={<UserPhotos />} />
+                      <Route
+                        path="/photos/:userId/:photoIndex"
+                        element={<UserPhotos />}
+                      />
+                      <Route
+                        path="/comments/:userId"
+                        element={<UserComments />}
+                      />
+                      <Route
+                        path="*"
+                        element={<Navigate to="/users" replace />}
+                      />
+                    </>
+                  )}
                 </Routes>
               </Paper>
             </Grid>

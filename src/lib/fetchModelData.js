@@ -17,10 +17,13 @@
  * @param {string} url  The URL to issue the GET request.
  * @returns {Promise}   A Promise that resolves with the JSON-decoded model data.
  */
-const BASE_URL = "http://localhost:8080";
+const BASE_URL = "http://localhost:8081";
 
-function fetchModel(url) {
-  return fetch(BASE_URL + url).then((response) => {
+function fetchModel(url, options = {}) {
+  return fetch(BASE_URL + url, {
+    credentials: "include", // ← 4: credentials: "include"
+    ...options,
+  }).then((response) => {
     if (!response.ok) {
       const error = new Error(
         `Request to ${url} failed: ${response.status} ${response.statusText}`,

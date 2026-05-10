@@ -10,17 +10,16 @@ import {
   CircularProgress,
   Button,
   Chip,
+  TextField,
 } from "@mui/material";
 import { useParams, useNavigate, Link as RouterLink } from "react-router-dom";
-
-import "./styles.css";
 import AppContext from "../../AppContext";
 import fetchModel from "../../lib/fetchModelData";
-import models from "../../modelData/models";
+
+const BASE_URL = "http://localhost:8081";
 
 function formatDate(dateStr) {
-  const d = new Date(dateStr);
-  return d.toLocaleString("en-US", {
+  return new Date(dateStr).toLocaleString("en-US", {
     year: "numeric",
     month: "long",
     day: "numeric",
@@ -29,12 +28,65 @@ function formatDate(dateStr) {
   });
 }
 
-function PhotoCard({ photo }) {
+function PhotoCard({ photo, onCommentAdded }) {
+  const [imgSrc, setImgSrc] = useState("");
+  const [commentText, setCommentText] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    // Thử load từ /images (ảnh upload mới)
+    const serverUrl = `${BASE_URL}/images/${photo.file_name}`;
+    fetch(serverUrl, { credentials: "include" })
+      .then((r) => {
+        if (r.ok) {
+          setImgSrc(serverUrl);
+          return;
+        }
+        // Fallback: ảnh tĩnh từ React bundle (ảnh seed cũ)
+        import(`../../images/${photo.file_name}`)
+          .then((m) => setImgSrc(m.default))
+          .catch(() => setImgSrc(""));
+      })
+      .catch(() => {
+        import(`../../images/${photo.file_name}`)
+          .then((m) => setImgSrc(m.default))
+          .catch(() => setImgSrc(""));
+      });
+  }, [photo.file_name]);
+
+  const handleAddComment = async () => {
+    setError("");
+    if (!commentText.trim()) {
+      setError("Comment cannot be empty");
+      return;
+    }
+    try {
+      const res = await fetch(
+        `${BASE_URL}/api/photo/commentsOfPhoto/${photo._id}`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ comment: commentText }),
+        },
+      );
+      if (!res.ok) {
+        const err = await res.json();
+        setError(err.error || "Failed to add comment");
+        return;
+      }
+      setCommentText("");
+      onCommentAdded(); // reload photos từ parent
+    } catch {
+      setError("Network error");
+    }
+  };
+
   return (
     <Card variant="outlined" sx={{ mb: 3 }}>
       <CardMedia
         component="img"
-        image={require(`../../images/${photo.file_name}`)}
+        image={imgSrc}
         alt="user photo"
         sx={{ maxHeight: 500, objectFit: "contain", bgcolor: "#f5f5f5" }}
       />
@@ -89,6 +141,30 @@ function PhotoCard({ photo }) {
             No comments yet.
           </Typography>
         )}
+
+        {/* ── ADD COMMENT ── */}
+        <Divider sx={{ my: 1.5 }} />
+        <Typography variant="subtitle2" fontWeight="bold" gutterBottom>
+          Add a comment
+        </Typography>
+        {error && (
+          <Typography color="error" variant="caption">
+            {error}
+          </Typography>
+        )}
+        <Box sx={{ display: "flex", gap: 1, mt: 0.5 }}>
+          <TextField
+            size="small"
+            fullWidth
+            placeholder="Write a comment..."
+            value={commentText}
+            onChange={(e) => setCommentText(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && handleAddComment()}
+          />
+          <Button variant="contained" size="small" onClick={handleAddComment}>
+            Post
+          </Button>
+        </Box>
       </CardContent>
     </Card>
   );
@@ -105,25 +181,23 @@ function UserPhotos() {
     photoIndex !== undefined ? parseInt(photoIndex, 10) : 0,
   );
 
-  useEffect(() => {
-    // Fetch user name for TopBar
-    fetchModel(`/user/${userId}`)
-      .then((u) => setTopBarText(`Photos of ${u.first_name} ${u.last_name}`))
-      .catch(() => {
-        const u = models.userModel(userId);
-        if (u) setTopBarText(`Photos of ${u.first_name} ${u.last_name}`);
-      });
-
-    // Fetch photos
-    fetchModel(`/photosOfUser/${userId}`)
+  const loadPhotos = () => {
+    fetchModel(`/api/photo/${userId}`)
       .then((data) => {
         setPhotos(data);
         setLoading(false);
       })
-      .catch(() => {
-        setPhotos(models.photoOfUserModel(userId));
+      .catch((err) => {
+        console.error(err);
         setLoading(false);
       });
+  };
+
+  useEffect(() => {
+    fetchModel(`/api/user/${userId}`)
+      .then((u) => setTopBarText(`Photos of ${u.first_name} ${u.last_name}`))
+      .catch(console.error);
+    loadPhotos();
   }, [userId, setTopBarText]);
 
   useEffect(() => {
@@ -131,20 +205,15 @@ function UserPhotos() {
   }, [photoIndex]);
 
   if (loading) return <CircularProgress sx={{ m: 2 }} />;
-
-  if (!photos || photos.length === 0) {
+  if (!photos || photos.length === 0)
     return (
       <Typography variant="body1" sx={{ m: 2 }}>
         This user has no photos.
       </Typography>
     );
-  }
 
-  // Extra Credit: Stepper mode
   if (advancedFeatures) {
     const safeIndex = Math.max(0, Math.min(currentIndex, photos.length - 1));
-    const photo = photos[safeIndex];
-
     return (
       <Box sx={{ p: 2 }}>
         <Box
@@ -162,13 +231,11 @@ function UserPhotos() {
           >
             ← Previous
           </Button>
-
           <Chip
             label={`${safeIndex + 1} / ${photos.length}`}
             color="primary"
             variant="outlined"
           />
-
           <Button
             variant="outlined"
             onClick={() => navigate(`/photos/${userId}/${safeIndex + 1}`)}
@@ -177,17 +244,15 @@ function UserPhotos() {
             Next →
           </Button>
         </Box>
-
-        <PhotoCard photo={photo} />
+        <PhotoCard photo={photos[safeIndex]} onCommentAdded={loadPhotos} />
       </Box>
     );
   }
 
-  // Normal mode: all photos
   return (
     <Box sx={{ p: 2 }}>
       {photos.map((photo) => (
-        <PhotoCard key={photo._id} photo={photo} />
+        <PhotoCard key={photo._id} photo={photo} onCommentAdded={loadPhotos} />
       ))}
     </Box>
   );

@@ -6,6 +6,8 @@ const AppContext = React.createContext({
   setTopBarText: () => {},
   advancedFeatures: false,
   setAdvancedFeatures: () => {},
+  loggedInUser: null, // ← FINAL
+  setLoggedInUser: () => {}, // ← FINAL
 });
 
 export default AppContext;
